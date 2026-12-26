@@ -1,5 +1,7 @@
 # MindGuard: Suicidal Sentence Detection
 
+![MindGuard](mindguard-banner.png)
+
 CSE 414 Natural Language Processing Lab project, Green University of Bangladesh.
 
 **Authors:** Sanjida Salam Joyonti (232002215), Md. Rakin Afsar (232002252), Unmesh Ghosh Tapu (232002204)
