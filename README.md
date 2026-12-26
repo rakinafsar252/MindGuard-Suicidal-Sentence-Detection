@@ -26,7 +26,7 @@ original 1,000 (200 items) and 0.53 on the full combined 20,000 (200 items,
 
 ## Contents
 - `paper/` — IEEE-format paper (PDF + LaTeX source)
-- `presentation/` — animated slides and English speaking script
+- `presentation/` — English speaking script
 - `notebook/` — full-process Colab notebook (data → preprocessing → split →
   baselines → LSTM → DistilBERT → results → verification kappa)
 - `results/`, `verification/` — result and verification summaries
