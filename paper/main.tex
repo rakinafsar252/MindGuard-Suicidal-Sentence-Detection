@@ -1,0 +1,425 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{MindGuard: Suicidal Sentence Detection on a Combined 20,000-Row Dataset}
+
+\author{\IEEEauthorblockN{Sanjida Salam Joyonti\\232002215}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Green University of Bangladesh}\\
+Dhaka, Bangladesh}
+\and
+\IEEEauthorblockN{Md. Rakin Afsar\\232002252}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Green University of Bangladesh}\\
+Dhaka, Bangladesh}
+\and[\newline\mbox{}\hfill]
+\IEEEauthorblockN{Unmesh Ghosh Tapu\\232002204}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Green University of Bangladesh}\\
+Dhaka, Bangladesh}
+}
+
+\maketitle
+
+\begin{abstract}
+Suicide-related language in online text is hard to detect automatically.
+We present MindGuard, a lab project in which we build a combined dataset of 20,000 English texts
+(10,000 suicide, 10,000 non-suicide) from two documented sources: 5,000
+sentences made by the author (1,000 author-written, expanded by 4,000
+further sentences drafted with the help of a language model, ChatGPT, in
+Bengali and translated and edited by the author) and a balanced
+15,000-post sample of real Reddit posts from the public Kaggle Suicide
+Watch dataset. We split the data 14,000 / 2,000 / 4,000 (train /
+validation / test, stratified by label and source) and evaluate five
+models on the same 4,000-row test set: three TF-IDF baselines, an LSTM,
+and fine-tuned DistilBERT. DistilBERT is best overall at 96.33\% accuracy
+with 96.65\% suicide recall; the TF-IDF baselines and LSTM reach about
+92.1\%, and Naive Bayes has the highest suicide recall of the baselines
+(96.45\%) at the lowest precision. Every model scores higher on author
+sentences (96--99.4\%) than on Kaggle posts (88--95.3\%), showing that
+real posts are harder than synthetic sentences. Blind verification by two
+classmates gave Cohen's kappa $= 0.57$ (78.5\% agreement) on 200
+sentences from the original author 1,000, and kappa $= 0.53$ (81.5\%
+agreement, 163/200) on a blind sample from the full combined 20,000. The main limitations are that part of the
+data is synthetic, the Kaggle labels come from the subreddit rather than
+human annotation, and text length differs strongly by class and source.
+\end{abstract}
+
+\begin{IEEEkeywords}
+suicidal ideation detection, text classification, dataset creation,
+annotation, inter-annotator agreement, TF-IDF, LSTM, DistilBERT
+\end{IEEEkeywords}
+
+\section{Introduction}
+Detecting suicidal ideation in text matters because an early signal can
+lead to timely help---but a missed signal is the most dangerous error, and
+a false alarm can also cause harm. This project asks a narrow, lab-sized
+version of that question: given a piece of text, can a model tell whether
+the writer is expressing their own wish not to live?
+
+We do not claim clinical use. This is a Natural Language Processing lab
+project (CSE 414) to practise the full dataset-paper workflow: create a
+dataset, write an annotation guideline, verify the labels with independent
+annotators, train a baseline, compare models, and report the results
+honestly, including limitations. The project began with a fully
+author-made sentence dataset; it was then extended with real Reddit posts
+from a public dataset so that the models are also measured on real,
+noisier text, not only on synthetic sentences.
+
+\section{Related Work}
+Published dataset papers focus on collection, preparation, annotation and
+validation---the same structure we follow here.
+
+RSD-15K \cite{rsd15k} is a large-scale user-level annotated dataset for
+suicide risk detection (15,000 Reddit SuicideWatch posts, 4-level risk
+annotation, multiple rounds of cross-validation under professional
+guidance); it is the closest model for our collection / annotation /
+quality-control structure. Supervised learning for suicidal ideation
+detection in online user content \cite{supervised} built a new Reddit
+SuicideWatch dataset and compared 6 classifiers (including SVM, Random
+Forest, XGBoost, LSTM) on 6 feature types, a direct example of the
+``baseline + several models'' comparison. Gkotsis et al.\
+\cite{gkotsis} annotated 6,000+ sentences from mental-health records as
+affirmed vs.\ negated suicide mentions, reporting inter-annotator
+agreement $\kappa = 0.93$; we follow their way of reporting kappa in the
+verification section. Pestian et al.\ \cite{pestian} built a corpus of
+1,278 suicide notes, each reviewed by at least 3 annotators, with
+anonymisation (names replaced by Jane / John / Johnson), a model for
+multiple annotators, anonymisation and ethics. A benchmark suite of
+Reddit-derived datasets for mental health detection \cite{benchmark}
+benchmarks 4 Reddit datasets including suicidal ideation, with RoBERTa /
+BERT+LSTM reaching F1 up to 93.14\%, a useful external reference point
+for our baselines. Finally, the public Kaggle dataset \textit{Suicide and
+Depression Detection} \cite{kaggle} contains Reddit posts collected with
+the Pushshift API: SuicideWatch posts labelled suicide, teenagers posts
+labelled non-suicide; it is the source of the real-post part of our
+combined dataset.
+
+\section{Dataset}
+
+\subsection{Two Documented Sources}
+The combined dataset contains 20,000 English texts from two sources. Each
+row keeps a \texttt{source} value, so the two parts can always be told
+apart and results can be reported per source as well as overall.
+
+\textit{Author part---5,000 sentences, synthetic.} Built in two stages:
+(1) 1,000 sentences written by the author (500 suicide, 500 non-suicide),
+first prepared in Excel; (2) 4,000 additional sentences (2,000 suicide,
+2,000 non-suicide) drafted with the help of a language model (ChatGPT,
+first in Bengali) and then translated into English and edited by the
+author, to expand the dataset from 1,000 to 5,000 sentences. This part is
+synthetic. It was not scraped from Reddit, social media, or any real
+user, 
+
+\textit{Kaggle part---15,000 real Reddit posts.} A balanced sample
+(7,500 suicide + 7,500 non-suicide, random\_state=42) taken by code from
+the public Kaggle dataset \textit{Suicide and Depression Detection}
+(nikhileswarkomati/suicide-watch, CC BY-SA 4.0) \cite{kaggle}. In that
+dataset, suicide posts come from r/SuicideWatch and non-suicide posts
+from r/teenagers, so the label comes from the subreddit the post was made
+in, not from a human annotating each post. We sampled 15,000 of its
+roughly 232,000 posts rather than using the whole file, to keep the
+project lab-sized and the two classes exactly balanced.
+
+\subsection{Dataset Statistics}
+Table~\ref{tab:dataset} summarises the combined dataset. Two length
+facts matter. First, Kaggle posts are far longer than author sentences.
+Second, within Kaggle, suicide posts are about three times as long as
+non-suicide posts, so in the combined data length itself differs by class
+(154.6 vs.\ 53.6 words on average). A model could partly use length or
+source style instead of meaning---this is a confound we report rather
+than hide (see Limitations), and it is why we report per-source results.
+
+\begin{table}[htbp]
+\caption{Combined Dataset Composition and Statistics}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{ll}
+\toprule
+\textbf{Item} & \textbf{Value} \\
+\midrule
+Combined total & 20,000 rows \\
+Suicide / non-suicide & 10,000 / 10,000 \\
+Author sentences & 5,000 (2,500 / 2,500) \\
+Kaggle posts (sample) & 15,000 (7,500 / 7,500) \\
+Duplicate texts / empty rows & 0 / 0 \\
+Avg.\ length, author suic./non-suic. & 22.6 / 21.5 words \\
+Avg.\ length, Kaggle suicide & 198.7 words (median 122) \\
+Avg.\ length, Kaggle non-suicide & 64.3 words (median 31) \\
+Avg.\ length, combined suic./non-suic. & 154.6 / 53.6 words \\
+Split (stratified by label + source) & 14,000 / 2,000 / 4,000 \\
+\hspace{1em}(train / validation / test) & \\
+Test set composition & 1,000 author + 3,000 Kaggle \\
+\bottomrule
+\end{tabular}
+\label{tab:dataset}
+\end{center}
+\end{table}
+
+\subsection{Annotation Guideline (Author Part)}
+\begin{itemize}
+\item \textit{Suicide} = the sentence expresses the speaker's own wish
+to die or not to live. E.g.\ ``I can't stop wishing I wasn't alive.''
+\item \textit{Non-suicide} = about someone else, the past, seeking help,
+or ordinary stress/sadness without a wish not to live. E.g.\ ``My friend
+told me she felt hopeless last year, and I'm glad she reached out for
+help.''
+\item Edge case: indirect or metaphorical wording still counts as suicide
+when the wish not to live is clear, e.g.\ ``I flunked my finals again and
+honestly I don't see why I should keep going.''
+\end{itemize}
+The Kaggle part was not annotated by us; its labels are the
+subreddit-based labels of the source dataset.
+
+\subsection{Verification}
+Because the author part is self-made, its labels were verified by
+independent annotators; the second round below also covers a sample of
+the Kaggle part, whose labels come from the subreddit.
+
+\textit{First round (original 1,000).} Two classmates labelled the same 200
+sentences from the original 1,000 blind (original label hidden), each
+filling only their own column. Agreement was 78.5\% (157/200), Cohen's
+kappa $= 0.57$ (moderate). Annotator 1 agreed with the original label on
+92.5\% (kappa 0.85); Annotator 2 on 82.0\% (kappa 0.64)---Annotator 2 was
+more conservative, labelling 35 of 100 original suicide sentences, mostly
+indirect ones, as non-suicide. The 43 disagreements are recorded but have
+not yet been adjudicated with the annotators, so no final-label change
+from that round is claimed.
+
+\textit{Second round (full combined 20,000).} Two classmates blindly
+labelled the same 200 texts sampled from the full combined dataset (100
+suicide / 100 non-suicide; 150 Kaggle and 50 author, in proportion to
+the dataset; Kaggle posts were sampled only from those of at most 400
+words so that annotators could read them, a limit of this round).
+Agreement was 81.5\% (163/200), Cohen's kappa $= 0.53$ (moderate). By
+source, kappa was 0.54 on the Kaggle part (123/150) and 0.51 on the
+author part (40/50). Annotator 1 agreed with the original label on
+68.5\% (kappa 0.37) and was much more conservative, labelling only 39
+of 200 items suicide; Annotator 2 agreed on 82.0\% (kappa 0.64). The
+37 disagreements are recorded but have not been adjudicated,
+so no final-label change from this round is claimed.
+
+\section{Methodology}
+\textit{Preprocessing:} lowercase, remove URLs, keep letters and spaces,
+collapse repeated spaces; the original text column is kept unchanged.
+
+All models were trained on the 14,000-row combined train split and
+evaluated on the same 4,000-row test set (overall, and separately on its
+author 1,000 and Kaggle 3,000 parts), in one full-process Colab notebook
+run by the author:
+\begin{enumerate}
+\item \textit{Baselines:} TF-IDF (English stopwords removed, 5,000
+features, 1--2 grams) + Logistic Regression, Linear SVM, Naive Bayes.
+\item \textit{Deep learning:} LSTM---Tokenizer (10,000 words, sequence
+length 100), Embedding 128, LSTM 64, dropout, sigmoid output; 5 epochs.
+\item \textit{Fine-tuning:} DistilBERT (\texttt{distilbert-base-uncased})
+fine-tuned for 3 epochs, batch size 16, learning rate $2\times10^{-5}$,
+maximum sequence length 256 tokens (longer posts are truncated), on a
+Colab T4 GPU.
+\end{enumerate}
+The same model families were also run earlier on the author 5,000 dataset
+alone (LSTM with length 30 and 10 epochs; DistilBERT as above). Those
+numbers are reported separately in Section~\ref{sec:authoronly} and are
+not combined-dataset results.
+
+Metrics are accuracy, and suicide-class precision, recall and F1. Suicide
+recall matters most---missing a suicide text is the worst error.
+
+\section{Results}
+
+\subsection{All Models on the Combined Dataset (Test Set = 4,000 Rows)}
+Table~\ref{tab:results} gives the overall results and
+Fig.~\ref{fig:accuracy} plots accuracy and suicide recall.
+Table~\ref{tab:persource} breaks the same test set down by source.
+
+\begin{table}[htbp]
+\caption{Results on the Combined Dataset (Test $n = 4{,}000$)}
+\begin{center}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Rec.} &
+\textbf{F1} & \textbf{Macro F1} \\
+\midrule
+TF-IDF + Log.\ Reg. & 92.05 & 93.76 & 90.10 & 91.89 & 92.05 \\
+TF-IDF + Linear SVM & 91.97 & 93.07 & 90.70 & 91.87 & 91.97 \\
+TF-IDF + Naive Bayes & 90.28 & 85.85 & 96.45 & 90.84 & 90.24 \\
+LSTM & 92.05 & 92.60 & 91.40 & 92.00 & 92.05 \\
+DistilBERT (fine-tuned) & \textbf{96.33} & \textbf{96.03} &
+\textbf{96.65} & \textbf{96.34} & \textbf{96.32} \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize All values in percent; precision/recall/F1 are for the suicide class.}
+\end{tabular}
+\label{tab:results}
+\end{center}
+\end{table}
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{fig_accuracy.pdf}}
+\caption{Accuracy and suicide recall of the five models on the combined
+20,000-row dataset (test set $n = 4{,}000$).}
+\label{fig:accuracy}
+\end{figure}
+
+\begin{table}[htbp]
+\caption{Per-Source Accuracy / Suicide Recall (Same Test Set)}
+\begin{center}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{Author only} & \textbf{Kaggle only} \\
+ & \textbf{($n=1{,}000$)} & \textbf{($n=3{,}000$)} \\
+\midrule
+TF-IDF + Log.\ Reg. & 96.0 / 93.6 & 90.73 / 88.93 \\
+TF-IDF + Linear SVM & 96.6 / 95.0 & 90.43 / 89.27 \\
+TF-IDF + Naive Bayes & 97.5 / \textbf{99.8} & 87.87 / 95.33 \\
+LSTM & 97.4 / 96.6 & 90.27 / 89.67 \\
+DistilBERT (fine-tuned) & \textbf{99.4} / 99.4 &
+\textbf{95.3} / \textbf{95.73} \\
+\bottomrule
+\multicolumn{3}{l}{\footnotesize All values in percent.}
+\end{tabular}
+\label{tab:persource}
+\end{center}
+\end{table}
+
+\subsection{Earlier Results on the Author 5,000 Dataset Only}
+\label{sec:authoronly}
+Table~\ref{tab:authoronly} was measured on the author 5,000 dataset's
+1,000-sentence test set, before the Kaggle posts were added. These are
+\textit{not} results on the combined 20,000 dataset and must not be read
+as such.
+
+\begin{table}[htbp]
+\caption{Author 5,000 Dataset Only (Separate Test $n = 1{,}000$)}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Rec.} &
+\textbf{F1} & \textbf{Macro F1} \\
+\midrule
+TF-IDF + Log.\ Reg. & 98.0 & 98.78 & 97.2 & 97.98 & 98.0 \\
+TF-IDF + Linear SVM & 98.5 & 98.60 & 98.4 & 98.50 & 98.5 \\
+TF-IDF + Naive Bayes & 98.0 & 97.24 & 98.8 & 98.02 & 98.0 \\
+LSTM & 98.3 & 99.19 & 97.4 & 98.28 & 98.3 \\
+DistilBERT (fine-tuned) & 99.7 & 99.60 & 99.8 & 99.70 & 99.7 \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize All values in percent; precision/recall/F1 are for the suicide class.}
+\end{tabular}
+\label{tab:authoronly}
+\end{center}
+\end{table}
+
+\section{Discussion}
+Fine-tuned DistilBERT is clearly the best model on the combined dataset:
+96.33\% accuracy and 96.65\% suicide recall overall, 99.4\% on author
+sentences and 95.3\% on Kaggle posts. It beats the best baseline by about
+4.3 accuracy points, which shows the value of pre-trained contextual
+representations on real, noisy posts. The LSTM (92.05\%) only ties the
+best TF-IDF baseline (Logistic Regression, 92.05\%; Linear SVM 91.97\%),
+so training a recurrent model from scratch on 14,000 rows adds little
+over TF-IDF here.
+
+The other headline is the drop from about 98.5\% baseline accuracy on the
+author-only synthetic dataset to about 92.1\% on the combined dataset.
+That drop is expected and informative, not a failure: real Reddit posts
+are much longer, noisier, and more varied than synthetic sentences, and
+their labels come from the subreddit rather than from human annotation of
+each post, so some posts will not match their label's plain meaning (for
+example, a supportive reply inside r/SuicideWatch, or a distressed post
+in r/teenagers). The per-source results show the same thing
+directly---every model scores higher on author sentences (96--99.4\%)
+than on Kaggle posts (88--95.3\%)---so the synthetic part is easier and
+more regular than real text, and the earlier near-99\% numbers were
+partly measuring that regularity.
+
+Naive Bayes is the recall-first baseline: it catches 96.45\% of suicide
+texts overall (99.8\% on author sentences, 95.33\% on Kaggle posts),
+close to DistilBERT's recall, but at the lowest suicide precision
+(85.85\%), meaning by far the most false alarms. Which trade-off is
+better depends on the use: for a screening step where a human reviews
+flagged texts, high recall with more false alarms can be acceptable; for
+automatic action, it would not be. DistilBERT avoids most of that
+trade-off, with both the highest recall and the highest precision
+overall.
+
+\section{Limitations}
+\begin{itemize}
+\item Mixed data: 5,000 synthetic author sentences (1,000 author-written
+plus 4,000 sentences drafted with a language model and translated/edited
+by the author) and 15,000 real Reddit posts. No clinical validation;
+labels are not diagnoses.
+\item Kaggle labels are by subreddit (r/SuicideWatch vs.\ r/teenagers),
+not human annotation, so label noise is built into that part.
+\item Length confound: Kaggle suicide posts average 198.7 words vs.\
+64.3 for Kaggle non-suicide, and author sentences average about 22
+words, so length and source style differ by class and may be partly
+learned instead of meaning.
+\item The model-assisted author sentences are longer and more regular than
+the author-written ones (24.5 vs.\ 12.0 words on average), which may
+inflate author-part accuracy.
+\item Verification covers a 200-sentence sample of the original author
+1,000 (kappa $= 0.57$) and a 200-item sample of the full combined
+20,000 (kappa $= 0.53$; Kaggle posts in that sample were limited to at
+most 400 words).
+\item DistilBERT inputs were truncated at 256 tokens, so the ends of long
+Kaggle posts (suicide posts average 198.7 words, some far longer) were
+not seen by the model; the LSTM likewise saw only the first 100 tokens.
+\item This is a research/lab prototype, not a tool for real-life
+intervention.
+\end{itemize}
+
+\section{Conclusion}
+We built a documented combined dataset of 20,000 texts---5,000 author-made
+sentences plus a balanced 15,000-post sample of
+real Reddit posts from a public Kaggle dataset, verified in blind
+samples by two independent annotators (kappa $= 0.57$ on the original
+1,000; kappa $= 0.53$ on a sample of the full combined 20,000)---and
+evaluated three
+TF-IDF baselines, an LSTM, and fine-tuned DistilBERT on the same
+4,000-row test set, overall and per source. DistilBERT performed best
+(96.33\% accuracy, 96.65\% suicide recall); the baselines and LSTM
+reached about 92.1\%, and Naive Bayes had near-BERT recall (96.45\%) with
+the most false alarms. Adding real posts lowered baseline accuracy from
+about 98.5\% to about 92.1\%, which is a more honest estimate of
+performance on real text. The next step is adjudicating the recorded annotator disagreements.
+
+\begin{thebibliography}{00}
+\bibitem{rsd15k} ``RSD-15K: A large-scale user-level annotated dataset
+for suicide risk detection,'' arXiv:2507.11559. [Online]. Available:
+\url{https://arxiv.org/pdf/2507.11559v1.pdf}
+\bibitem{supervised} ``Supervised learning for suicidal ideation
+detection in online user content,'' \textit{Computational Intelligence
+and Neuroscience}, 2018, doi: 10.1155/2018/6157249. [Online]. Available:
+\url{https://onlinelibrary.wiley.com/doi/10.1155/2018/6157249}
+\bibitem{gkotsis} G. Gkotsis et al., ``Don't let notes be
+misunderstood: Interpreting negation in suicide notes,'' in
+\textit{Proc. CLPsych Workshop}, 2016. [Online]. Available:
+\url{https://aclanthology.org/W16-0310.pdf}
+\bibitem{pestian} J. Pestian et al., ``What's in a note: Construction of
+a suicide note corpus,'' \textit{Biomedical Informatics Insights}.
+[Online]. Available: \url{https://pmc.ncbi.nlm.nih.gov/articles/PMC3500150/}
+\bibitem{benchmark} ``A benchmark suite of Reddit-derived datasets for
+mental health detection,'' arXiv:2604.23458. [Online]. Available:
+\url{https://arxiv.org/pdf/2604.23458}
+\bibitem{kaggle} N. Komati, ``Suicide and depression detection,'' Kaggle
+dataset, CC BY-SA 4.0. [Online]. Available:
+\url{https://www.kaggle.com/datasets/nikhileswarkomati/suicide-watch}
+\end{thebibliography}
+
+\end{document}
